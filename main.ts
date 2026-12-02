@@ -14,11 +14,29 @@
 // and /output outside the grader's container):
 //   mkdir -p out && MAKEFUN_BOT_DIR=. MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { copyFileSync, mkdirSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const BOT_DIR = process.env.MAKEFUN_BOT_DIR ?? '/bot';
 const OUTPUT_DIR = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+
+// Fail loudly on a malformed POST.json instead of handing the gate a
+// file it can only refuse: the address must be an X post URL with a
+// numeric status id, exactly as the kit's gate reads it. The copy
+// itself stays byte for byte, so the two grader runs agree.
+const POST_URL = /^https:\/\/(x\.com|twitter\.com)\/[^/]+\/status\/\d+$/;
+let post: unknown;
+try {
+  post = JSON.parse(readFileSync(join(BOT_DIR, 'POST.json'), 'utf8'));
+} catch (err) {
+  console.error(`POST.json could not be read from ${BOT_DIR}: ${(err as Error).message}`);
+  process.exit(1);
+}
+const url = (post as { url?: unknown })?.url;
+if (typeof url !== 'string' || !POST_URL.test(url)) {
+  console.error(`POST.json does not name an X post address: ${JSON.stringify(url)}`);
+  process.exit(1);
+}
 
 mkdirSync(OUTPUT_DIR, { recursive: true });
 try {
